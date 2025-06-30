@@ -13,7 +13,7 @@ EXPOSE 8082
 # docker run -d -p 80:80 --env PORT=80 uploadanddownloadgcloud
 # or
 # docker run -d -p 44351:80 --env PORT=80 uploadanddownloadgcloud
-CMD dotnet SS_QueueTriggeredApp.dll
+CMD dotnet SS_FaceServicesVmCoordinator.dll
 
 # command below to keep the container running for tests
 #CMD sleep infinity
