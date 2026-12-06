@@ -81,6 +81,42 @@ services:
       - facenet-v3
       - facerec-v3
 
+  # Segundo coordinator (2026-12-05): copia exata do vm-coordinator-v2. Cada um puxa uma mensagem por vez,
+  # entao a VM processa 2 fotos ao mesmo tempo usando os MESMOS containers de modelo (sem RAM extra).
+  # Medido em 120 fotos: +40 a 55% de fotos/hora por VM. Para voltar a 1 por vez, apague este bloco.
+  vm-coordinator-v2-b:
+    image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss_face_services_vm_coordinator_v2:latest
+    container_name: vm-coordinator-v2-b
+    restart: unless-stopped
+
+    # ReaderDbContextFactory/WriterDbContextFactory (SharedServerSideClassLibrary) lêem essas duas
+    # direto de Environment.GetEnvironmentVariable e lançam "Connection string not found" se
+    # ausentes — READER é usado logo no início de todo RunPTE (PgService.GetPhotoTableEntity),
+    # WRITER é usado mais adiante (RunFaceServicesV3AndSaveResultsToPostgres, que grava
+    # PhotoFaces/Photos). Valores vêm de um .env ao lado deste compose.yml (docker compose já
+    # carrega .env automaticamente) — nunca commitar os valores reais aqui.
+    environment:
+      # Modo de conexão Postgres: OnlyConnection (padrão, usa LETSPIC_SERVELESS_POSTGRES_CLOUDSQL) | DoubleConnection (WRITER/READER)
+      - LETSPIC_POSTGRES_CONNECTION_MODE=${LETSPIC_POSTGRES_CONNECTION_MODE:-OnlyConnection}
+      - LETSPIC_SERVELESS_POSTGRES_CLOUDSQL=${LETSPIC_SERVELESS_POSTGRES_CLOUDSQL}
+      # - LETSPIC_SERVELESS_POSTGRES_AURORA_READER=${LETSPIC_SERVELESS_POSTGRES_AURORA_READER} deprecated
+      # - LETSPIC_SERVELESS_POSTGRES_AURORA_WRITER=${LETSPIC_SERVELESS_POSTGRES_AURORA_WRITER} deprecated
+      # Conta de serviço do GCP (JSON numa linha só no .env). A lib exige essa variável para acessar os buckets
+      # desde 2026-11-27 (SharedServerSide 48b6e2e): sem ela todo download falha com InvalidOperationException.
+      - LETSPIC_GCLOUD_SERVICE_ACCOUNT_JSON=${LETSPIC_GCLOUD_SERVICE_ACCOUNT_JSON}
+
+    # Linux não resolve host.docker.internal por padrão — necessário pros endpoints locais do V1.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    depends_on:
+      - classifyfacerelevance
+      - deepface-service
+      - facenet-v1
+      - facerec-v1
+      - facenet-v3
+      - facerec-v3
+
 
 # services:
 
