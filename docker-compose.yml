@@ -1,25 +1,264 @@
-version: '3'
-
 services:
-  ssqueuetriggeredapp:
-    image: ssqueuetriggeredapp:latest
-    network_mode: host
 
-  facenet:
-    image: facenet:latest
-    ports:
-      - "8080:8080"
-
-  facerec:
-    image: facerec:latest
+  deepface-service:
+    image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss-deepface-service:latest
+    container_name: deepface-service
+    restart: unless-stopped
     ports:
       - "8081:8081"
 
   classifyfacerelevance:
-    image: classifyfacerelevance:latest
+    image: us-east1-docker.pkg.dev/lesser/lesser-repository/classify-faces-relevance:latest
     ports:
       - "8082:8082"
-      
-# networks:
-#   my-network:
-#     driver: bridge
+
+  # Serviço V1 (Facenet + FaceRecognition) — usado pelas turmas com RecognitionVersion != "2.0".
+  # Publicados no host em portas EXCLUSIVAS do V1 (8083/8084), nunca na 8081 do deepface-service (V2);
+  # o coordinator chega neles por host.docker.internal:8083/8084 (MicroservicesResolver) e, se não
+  # responderem, cai pro Cloud Run V1. Portas internas (8080/8081) são as que as imagens já escutam.
+  facenet-v1:
+    image: us-east1-docker.pkg.dev/lesser/lesser-repository/facenet:webp-20261117
+    container_name: facenet-v1
+    restart: unless-stopped
+    ports:
+      - "8083:8080"
+
+  facerec-v1:
+    image: us-east1-docker.pkg.dev/lesser/lesser-repository/facerec:webp-20261117
+    container_name: facerec-v1
+    restart: unless-stopped
+    ports:
+      - "8084:8081"
+
+  # Serviço 3.0 (mesmo Facenet + FaceRecognition do V1, com os pesos finetuned) — usado SÓ pelas turmas
+  # com RecognitionVersion == "3.0". Portas EXCLUSIVAS 8087/8088 (as que o coordinator procura: MicroservicesResolver). Os vetores 3.0 são incompatíveis com os
+  # do V1: uma turma 3.0 nunca pode cair no V1 (nem local, nem Cloud Run). A reserva dela é o Cloud Run
+  # facenet-v3/facerec-v3. Imagens geradas em ss-face-services-v1-webp (facenet-v3/, facerec-v3/).
+  facenet-v3:
+    image: us-east1-docker.pkg.dev/lesser/lesser-repository/facenet:v3-20261204
+    container_name: facenet-v3
+    restart: unless-stopped
+    ports:
+      - "8087:8080"
+
+  facerec-v3:
+    image: us-east1-docker.pkg.dev/lesser/lesser-repository/facerec:v3-20261204
+    container_name: facerec-v3
+    restart: unless-stopped
+    ports:
+      - "8088:8081"
+
+  vm-coordinator-v2:
+    image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss_face_services_vm_coordinator_v2:latest
+    container_name: vm-coordinator-v2
+    restart: unless-stopped
+
+    # ReaderDbContextFactory/WriterDbContextFactory (SharedServerSideClassLibrary) lêem essas duas
+    # direto de Environment.GetEnvironmentVariable e lançam "Connection string not found" se
+    # ausentes — READER é usado logo no início de todo RunPTE (PgService.GetPhotoTableEntity),
+    # WRITER é usado mais adiante (RunFaceServicesV3AndSaveResultsToPostgres, que grava
+    # PhotoFaces/Photos). Valores vêm de um .env ao lado deste compose.yml (docker compose já
+    # carrega .env automaticamente) — nunca commitar os valores reais aqui.
+    environment:
+      # Modo de conexão Postgres: OnlyConnection (padrão, usa LETSPIC_SERVELESS_POSTGRES_CLOUDSQL) | DoubleConnection (WRITER/READER)
+      - LETSPIC_POSTGRES_CONNECTION_MODE=${LETSPIC_POSTGRES_CONNECTION_MODE:-OnlyConnection}
+      - LETSPIC_SERVELESS_POSTGRES_CLOUDSQL=${LETSPIC_SERVELESS_POSTGRES_CLOUDSQL}
+      # - LETSPIC_SERVELESS_POSTGRES_AURORA_READER=${LETSPIC_SERVELESS_POSTGRES_AURORA_READER} deprecated
+      # - LETSPIC_SERVELESS_POSTGRES_AURORA_WRITER=${LETSPIC_SERVELESS_POSTGRES_AURORA_WRITER} deprecated
+      # Conta de serviço do GCP (JSON numa linha só no .env). A lib exige essa variável para acessar os buckets
+      # desde 2026-11-27 (SharedServerSide 48b6e2e): sem ela todo download falha com InvalidOperationException.
+      - LETSPIC_GCLOUD_SERVICE_ACCOUNT_JSON=${LETSPIC_GCLOUD_SERVICE_ACCOUNT_JSON}
+
+    # Linux não resolve host.docker.internal por padrão — necessário pros endpoints locais do V1.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    depends_on:
+      - classifyfacerelevance
+      - deepface-service
+      - facenet-v1
+      - facerec-v1
+      - facenet-v3
+      - facerec-v3
+
+
+# services:
+
+#   deepface-service:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss-deepface-service:latest
+#     container_name: deepface-service
+#     restart: unless-stopped
+#     ports:
+#       - "8081:8081"
+
+#   classifyfacerelevance:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/classify-faces-relevance:latest
+#     ports:
+#       - "8082:8082"
+
+#   # Serviço V1 (Facenet + FaceRecognition) — usado pelas turmas com RecognitionVersion != "2.0".
+#   # Publicados no host em portas EXCLUSIVAS do V1 (8083/8084), nunca na 8081 do deepface-service (V2);
+#   # o coordinator chega neles por host.docker.internal:8083/8084 (MicroservicesResolver) e, se não
+#   # responderem, cai pro Cloud Run V1. Portas internas (8080/8081) são as que as imagens já escutam.
+#   facenet-v1:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/facenet:webp-20261117
+#     container_name: facenet-v1
+#     restart: unless-stopped
+#     ports:
+#       - "8083:8080"
+
+#   facerec-v1:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/facerec:webp-20261117
+#     container_name: facerec-v1
+#     restart: unless-stopped
+#     ports:
+#       - "8084:8081"
+
+#   vm-coordinator-v2:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss_face_services_vm_coordinator_v2:latest
+#     container_name: vm-coordinator-v2
+#     restart: unless-stopped
+
+#     # ReaderDbContextFactory/WriterDbContextFactory (SharedServerSideClassLibrary) lêem essas duas
+#     # direto de Environment.GetEnvironmentVariable e lançam "Connection string not found" se
+#     # ausentes — READER é usado logo no início de todo RunPTE (PgService.GetPhotoTableEntity),
+#     # WRITER é usado mais adiante (RunFaceServicesV3AndSaveResultsToPostgres, que grava
+#     # PhotoFaces/Photos). Valores vêm de um .env ao lado deste compose.yml (docker compose já
+#     # carrega .env automaticamente) — nunca commitar os valores reais aqui.
+#     environment:
+#       # Modo de conexão Postgres: OnlyConnection (padrão, usa LETSPIC_SERVELESS_POSTGRES_CLOUDSQL) | DoubleConnection (WRITER/READER)
+#       - LETSPIC_POSTGRES_CONNECTION_MODE=${LETSPIC_POSTGRES_CONNECTION_MODE:-OnlyConnection}
+#       - LETSPIC_SERVELESS_POSTGRES_CLOUDSQL=${LETSPIC_SERVELESS_POSTGRES_CLOUDSQL}
+#       # - LETSPIC_SERVELESS_POSTGRES_AURORA_READER=${LETSPIC_SERVELESS_POSTGRES_AURORA_READER} deprecated
+#       # - LETSPIC_SERVELESS_POSTGRES_AURORA_WRITER=${LETSPIC_SERVELESS_POSTGRES_AURORA_WRITER} deprecated
+#       # Conta de serviço do GCP (JSON numa linha só no .env). A lib exige essa variável para acessar os buckets
+#       # desde 2026-11-27 (SharedServerSide 48b6e2e): sem ela todo download falha com InvalidOperationException.
+#       - LETSPIC_GCLOUD_SERVICE_ACCOUNT_JSON=${LETSPIC_GCLOUD_SERVICE_ACCOUNT_JSON}
+
+#     # Linux não resolve host.docker.internal por padrão — necessário pros endpoints locais do V1.
+#     extra_hosts:
+#       - "host.docker.internal:host-gateway"
+
+#     depends_on:
+#       - classifyfacerelevance
+#       - deepface-service
+#       - facenet-v1
+#       - facerec-v1
+
+# services:
+
+#   deepface-service:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss-deepface-service:latest
+#     container_name: deepface-service
+#     restart: unless-stopped
+#     ports:
+#       - "8081:8081"
+
+#   classifyfacerelevance:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/classify-faces-relevance:latest
+#     ports:
+#       - "8082:8082"
+
+#   # Serviço V1 (Facenet + FaceRecognition) — usado pelas turmas com RecognitionVersion != "2.0".
+#   # Publicados no host em portas EXCLUSIVAS do V1 (8083/8084), nunca na 8081 do deepface-service (V2);
+#   # o coordinator chega neles por host.docker.internal:8083/8084 (MicroservicesResolver) e, se não
+#   # responderem, cai pro Cloud Run V1. Portas internas (8080/8081) são as que as imagens já escutam.
+#   facenet-v1:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/facenet:latest
+#     container_name: facenet-v1
+#     restart: unless-stopped
+#     ports:
+#       - "8083:8080"
+
+#   facerec-v1:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/facerec:latest
+#     container_name: facerec-v1
+#     restart: unless-stopped
+#     ports:
+#       - "8084:8081"
+
+#   vm-coordinator-v2:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss_face_services_vm_coordinator_v2:latest
+#     container_name: vm-coordinator-v2
+#     restart: unless-stopped
+
+#     # ReaderDbContextFactory/WriterDbContextFactory (SharedServerSideClassLibrary) lêem essas duas
+#     # direto de Environment.GetEnvironmentVariable e lançam "Connection string not found" se
+#     # ausentes — READER é usado logo no início de todo RunPTE (PgService.GetPhotoTableEntity),
+#     # WRITER é usado mais adiante (RunFaceServicesV3AndSaveResultsToPostgres, que grava
+#     # PhotoFaces/Photos). Valores vêm de um .env ao lado deste compose.yml (docker compose já
+#     # carrega .env automaticamente) — nunca commitar os valores reais aqui.
+#     environment:
+#       # Modo de conexão Postgres: OnlyConnection (padrão, usa LETSPIC_SERVELESS_POSTGRES_CLOUDSQL) | DoubleConnection (WRITER/READER)
+#       - LETSPIC_POSTGRES_CONNECTION_MODE=${LETSPIC_POSTGRES_CONNECTION_MODE:-OnlyConnection}
+#       - LETSPIC_SERVELESS_POSTGRES_CLOUDSQL=${LETSPIC_SERVELESS_POSTGRES_CLOUDSQL}
+#       - LETSPIC_SERVELESS_POSTGRES_AURORA_READER=${LETSPIC_SERVELESS_POSTGRES_AURORA_READER}
+#       - LETSPIC_SERVELESS_POSTGRES_AURORA_WRITER=${LETSPIC_SERVELESS_POSTGRES_AURORA_WRITER}
+
+#     # Linux não resolve host.docker.internal por padrão — necessário pros endpoints locais do V1.
+#     extra_hosts:
+#       - "host.docker.internal:host-gateway"
+
+#     depends_on:
+#       - classifyfacerelevance
+#       - deepface-service
+#       - facenet-v1
+#       - facerec-v1
+
+
+# services:
+
+#   deepface-service:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss-deepface-service:latest
+#     container_name: deepface-service
+#     restart: unless-stopped
+#     ports:
+#       - "8081:8081"
+
+#   classifyfacerelevance:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/classify-faces-relevance:latest
+#     ports:
+#       - "8082:8082"
+
+#   vm-coordinator-v2:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss_face_services_vm_coordinator_v2:latest
+#     container_name: vm-coordinator-v2
+#     restart: unless-stopped
+
+#     # ReaderDbContextFactory/WriterDbContextFactory (SharedServerSideClassLibrary) lêem essas duas
+#     # direto de Environment.GetEnvironmentVariable e lançam "Connection string not found" se
+#     # ausentes — READER é usado logo no início de todo RunPTE (PgService.GetPhotoTableEntity),
+#     # WRITER é usado mais adiante (RunFaceServicesV3AndSaveResultsToPostgres, que grava
+#     # PhotoFaces/Photos). Valores vêm de um .env ao lado deste compose.yml (docker compose já
+#     # carrega .env automaticamente) — nunca commitar os valores reais aqui.
+#     environment:
+#       - LETSPIC_SERVELESS_POSTGRES_AURORA_READER=${LETSPIC_SERVELESS_POSTGRES_AURORA_READER}
+#       - LETSPIC_SERVELESS_POSTGRES_AURORA_WRITER=${LETSPIC_SERVELESS_POSTGRES_AURORA_WRITER}
+
+#     depends_on:
+#       - classifyfacerelevance
+#       - deepface-service
+
+
+# services:
+
+#   deepface-service:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss-deepface-service:latest
+#     container_name: deepface-service
+#     restart: unless-stopped
+#     ports:
+#       - "8081:8081"
+
+#   classifyfacerelevance:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/classify-faces-relevance:latest
+#     ports:
+#       - "8082:8082"
+
+#   vm-coordinator-v2:
+#     image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss_face_services_vm_coordinator_v2:latest
+#     container_name: vm-coordinator-v2
+#     restart: unless-stopped
+
+#     depends_on:
+#       - classifyfacerelevance
+#       - deepface-service

@@ -1,0 +1,3 @@
+# start-service.sh e compose.yml rodam na VM Linux: manter LF.
+*.sh text eol=lf
+*.yml text eol=lf

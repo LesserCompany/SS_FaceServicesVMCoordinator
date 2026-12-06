@@ -1,11 +1,12 @@
-FROM mcr.microsoft.com/dotnet/sdk:6.0
-COPY bin/Release/net6.0/publish app/
+FROM mcr.microsoft.com/dotnet/sdk:7.0
+COPY bin/Release/net7.0/publish app/
 
 WORKDIR /app
 
 EXPOSE 8080
 EXPOSE 8081
 EXPOSE 8082
+EXPOSE 8086
 
 
 # remember to publish the app first from Visual Studio
@@ -13,7 +14,7 @@ EXPOSE 8082
 # docker run -d -p 80:80 --env PORT=80 uploadanddownloadgcloud
 # or
 # docker run -d -p 44351:80 --env PORT=80 uploadanddownloadgcloud
-CMD dotnet SS_FaceServicesVmCoordinator.dll
+CMD dotnet SS_FaceServicesVmCoordinatorV2.dll
 
 # command below to keep the container running for tests
 #CMD sleep infinity

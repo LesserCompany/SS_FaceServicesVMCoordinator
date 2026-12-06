@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net6.0</TargetFramework>
+    <TargetFramework>net7.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -20,8 +20,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\ClientSide\SharedClientSide\SharedClientSideClassLibrary_NET6\SharedClientSideClassLibrary_NET6.csproj" />
     <ProjectReference Include="..\SharedServerSide\SharedServerSideClassLibrary\SharedServerSideClassLibrary.csproj" />
-    <ProjectReference Include="..\SS_SharedClassLibraries\SS_SharedClassLibraries.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Properties\PublishProfiles\" />
   </ItemGroup>
 
 </Project>

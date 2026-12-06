@@ -131,3 +131,6 @@ $RECYCLE.BIN/
 .DS_Store
 
 _NCrunch*
+
+# Secrets pro compose.yml (LETSPIC_SERVELESS_POSTGRES_AURORA_READER/WRITER etc.) — nunca commitar
+.env
