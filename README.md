@@ -15,7 +15,11 @@ segredos no Secret Manager, roda `docker compose pull` e sobe o `docker-compose.
 | `classifyfacerelevance` | 8082 | Relevância dos rostos |
 | `facenet-v1` / `facerec-v1` | 8083 / 8084 | Reconhecimento 1.0 |
 | `facenet-v3` / `facerec-v3` | 8087 / 8088 | Reconhecimento 3.0 (pesos finetuned) |
+| `face-unified` (bloco comentado no compose até a imagem ser publicada) | 8089 | Reconhecimento 3.1: Facenet + FaceRecognition finetuned num container só, uma chamada por foto |
 | `vm-coordinator-v2` e `vm-coordinator-v2-b` | — | Dois coordinators iguais (ver abaixo) |
+
+A porta 8089 é a que o coordinator procura para o 3.1 (serviço unificado, repositório `ss-face-services-v1`, pasta
+`unified/`). Enquanto o bloco estiver comentado, uma coleção 3.1 é atendida só pelo Cloud Run `face-unified`.
 
 As portas 8087/8088 são as que o coordinator procura para o 3.0 (`MicroservicesResolver`, na
 SharedServerSide). Se o compose publicar outras portas, o coordinator não encontra os containers

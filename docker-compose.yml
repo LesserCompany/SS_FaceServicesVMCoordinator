@@ -48,6 +48,19 @@ services:
     ports:
       - "8088:8081"
 
+  # Serviço 3.1 (face-unified: Facenet + FaceRecognition finetuned num container só, em ONNX) — usado SÓ pelas
+  # turmas com RecognitionVersion == "3.1". Porta EXCLUSIVA 8089 (a que o coordinator procura: MicroservicesResolver).
+  # Os vetores de FaceRecognition do 3.1 são incompatíveis com os do 3.0 e do V1; a reserva é o Cloud Run face-unified.
+  # Imagem gerada em ss-face-services-v1 (unified/).
+  # AINDA NÃO PUBLICADO: descomente este bloco (e as duas linhas "- face-unified" nos depends_on) depois de publicar a
+  # imagem e trocar a tag abaixo. Com o bloco comentado, uma turma 3.1 vai direto para o Cloud Run face-unified.
+  # face-unified:
+  #   image: us-east1-docker.pkg.dev/lesser/lesser-repository/face-unified:AAAAMMDD
+  #   container_name: face-unified
+  #   restart: unless-stopped
+  #   ports:
+  #     - "8089:8080"
+
   vm-coordinator-v2:
     image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss_face_services_vm_coordinator_v2:latest
     container_name: vm-coordinator-v2
@@ -80,6 +93,7 @@ services:
       - facerec-v1
       - facenet-v3
       - facerec-v3
+      # - face-unified
 
   # Segundo coordinator (2026-12-05): copia exata do vm-coordinator-v2. Cada um puxa uma mensagem por vez,
   # entao a VM processa 2 fotos ao mesmo tempo usando os MESMOS containers de modelo (sem RAM extra).
@@ -116,6 +130,7 @@ services:
       - facerec-v1
       - facenet-v3
       - facerec-v3
+      # - face-unified
 
 
 # services:
