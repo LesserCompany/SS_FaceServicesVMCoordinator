@@ -5,8 +5,9 @@ Coordinator que roda nas VMs de reconhecimento facial: lê as mensagens da assin
 
 ## O que roda em cada VM
 
-As VMs pertencem ao grupo `deepface-service-template-17-instance-group-v1v2v3` (projeto `lesser`,
-zona `us-east1-c`). Ao ligar, o crontab (`@reboot`) executa o `start-service.sh`, que busca os
+As VMs pertencem ao grupo `deepface-service-template-20-instance-group-v1v2v3` (projeto `lesser`,
+zona `us-east1-c`; desde 2026-12-07; o grupo anterior, `deepface-service-template-17-instance-group-v1v2v3`,
+ficou com 0 máquinas e o autoscaling desligado). Ao ligar, o crontab (`@reboot`) executa o `start-service.sh`, que busca os
 segredos no Secret Manager, roda `docker compose pull` e sobe o `docker-compose.yml` deste repositório.
 
 | Serviço | Porta na VM | Para quê |
@@ -47,11 +48,27 @@ Ao mudar o bloco `vm-coordinator-v2` (imagem, variáveis, `depends_on`), repita 
 O ganho dos dois coordinators depende de a VM expor **2 threads** (`threadsPerCore: 2` em
 `advancedMachineFeatures`). Isso fica no instance template, não aqui.
 
-| Item | Em produção desde 2026-12-05 |
+| Item | Em produção desde 2026-12-07 |
 |---|---|
-| Instance template | `deepface-service-template-19` (`threadsPerCore: 2`) |
-| Imagem de boot | `deepface-service-boot-image-19` |
-| Template anterior (1 thread visível, 1 coordinator) | `deepface-service-template-18` |
+| Instance template | `deepface-service-template-20` (`threadsPerCore: 2`, sem IP externo) |
+| Imagem de boot | `deepface-service-boot-image-20` (mesmo conteúdo da 19) |
+| Template anterior (com IP externo) | `deepface-service-template-19` |
+
+O grupo escala pela fila `face-services-v2-sub` (1 VM a cada 30 mensagens, de 1 a 100 VMs).
+
+## Rede: sem IP externo, saída pelo Cloud NAT
+
+Desde 2026-12-07 as VMs não têm IP público. A saída para a internet passa pelo Cloud NAT
+`nat-us-east1` (roteador `router-us-east1`, IP de saída automático). Pub/Sub, Secret Manager,
+Artifact Registry e o Cloud Storage vão pelo Private Google Access da sub-rede `default`; o NAT só é
+usado para o que fica fora do Google, como o Cloud SQL por IP público.
+
+- **SSH:** só pelo túnel do IAP (regra de firewall `allow-ssh-from-iap`):
+  `gcloud compute ssh <vm> --zone us-east1-c --project lesser --tunnel-through-iap`.
+- **Template novo:** copie o atual sem `accessConfigs` em `networkInterfaces`. Template com IP
+  externo também funciona, mas volta a pagar um IP público por VM.
+- **VM base** (`deepface-service`, `us-east1-d`): também está sem IP externo e com
+  `threadsPerCore: 2`, igual às VMs do grupo.
 
 Com 1 thread visível os dois coordinators ainda funcionam, mas o ganho cai para cerca de
 1.200 fotos/hora por VM.
