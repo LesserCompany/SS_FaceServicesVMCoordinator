@@ -5,10 +5,10 @@ Coordinator que roda nas VMs de reconhecimento facial: lê as mensagens da assin
 
 ## O que roda em cada VM
 
-As VMs pertencem ao grupo `deepface-service-template-22-instance-group-v1v2v3` (projeto `lesser`,
-zona `us-east1-c`; desde 2026-12-21, com o coordinator que enfileira o tratamento 3.0; o grupo anterior,
-`deepface-service-template-21-instance-group-v1v2v3`, ficou com 0 máquinas e o autoscaling desligado: para voltar,
-religue o autoscaling dele e zere o 22). Ao ligar, o crontab (`@reboot`) executa o `start-service.sh`, que busca os
+As VMs pertencem ao grupo `deepface-service-template-23-instance-group-v1v2v3` (projeto `lesser`,
+zona `us-east1-c`; desde 2026-12-22, com o enquadramento automático; o grupo anterior,
+`deepface-service-template-22-instance-group-v1v2v3`, ficou com 0 máquinas e o autoscaling desligado: para voltar,
+religue o autoscaling dele e zere o 23. O 22 usa o coordinator `:latest` = `colormap30-20261221`, que não foi mexido). Ao ligar, o crontab (`@reboot`) executa o `start-service.sh`, que busca os
 segredos no Secret Manager, roda `docker compose pull` e sobe o `docker-compose.yml` deste repositório.
 
 | Serviço | Porta na VM | Para quê |
@@ -18,6 +18,7 @@ segredos no Secret Manager, roda `docker compose pull` e sobe o `docker-compose.
 | `facenet-v1` / `facerec-v1` | 8083 / 8084 | Reconhecimento 1.0 |
 | `facenet-v3` / `facerec-v3` | 8087 / 8088 | Reconhecimento 3.0 (pesos finetuned) |
 | `face-unified` (bloco comentado no compose até a imagem ser publicada) | 8089 | Reconhecimento 3.1: Facenet + FaceRecognition finetuned num container só, uma chamada por foto |
+| `auto-framing` | 8090 | Enquadramento automático (repositório `auto-framing`, pasta `service/`): sugestão gravada em `Photos.FramingRectAISuggestion` |
 | `vm-coordinator-v2` e `vm-coordinator-v2-b` | — | Dois coordinators iguais (ver abaixo) |
 
 A porta 8089 é a que o coordinator procura para o 3.1 (serviço unificado, repositório `ss-face-services-v1`, pasta
@@ -51,9 +52,13 @@ O ganho dos dois coordinators depende de a VM expor **2 threads** (`threadsPerCo
 
 | Item | Em produção desde 2026-12-21 |
 |---|---|
-| Instance template | `deepface-service-template-22` (cópia do 21 trocando só a imagem: `threadsPerCore: 2`, sem IP externo) |
-| Imagem de boot | `deepface-service-boot-image-22` (VM base `deepface-service` com o coordinator `:latest` = `colormap30-20261221`: coleções com tratamento 3.0 vão para a fila `letspic-colormap-treatment` + realce facial) |
-| Template anterior | `deepface-service-template-21` / `deepface-service-boot-image-21` (coordinator `rec31-20261215`) |
+| Instance template | `deepface-service-template-23` (cópia do 22 trocando só a imagem: `threadsPerCore: 2`, sem IP externo) |
+| Imagem de boot | `deepface-service-boot-image-23` (VM base `deepface-service` com tags FIXAS no compose: coordinator `framing-20261222` e `auto-framing:20261222`) |
+| Template anterior | `deepface-service-template-22` / `deepface-service-boot-image-22` (coordinator `:latest` = `colormap30-20261221`) |
+
+Medido em 2026-12-21/22 (`e2-standard-2`): template 22 = 3,90 s por foto (~1.400 fotos/h por VM); com o enquadramento,
+5,89 s por foto (~+2 s: ~1,2 s de modelo, ~0,2 s de decodificação da HD, ~0,45 s de espera, porque os 2 coordinators
+dividem o container). Decisão do usuário: manter a `e2-standard-2` por enquanto.
 
 O grupo escala pela fila `face-services-v2-sub` (1 VM a cada 30 mensagens, de 1 a 100 VMs).
 
