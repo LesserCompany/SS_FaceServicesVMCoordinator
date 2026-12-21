@@ -5,9 +5,10 @@ Coordinator que roda nas VMs de reconhecimento facial: lê as mensagens da assin
 
 ## O que roda em cada VM
 
-As VMs pertencem ao grupo `deepface-service-template-21-instance-group-v1v2v3` (projeto `lesser`,
-zona `us-east1-c`; desde 2026-12-15, com o reconhecimento 3.1; o grupo anterior, `deepface-service-template-20-instance-group-v1v2v3`,
-ficou com 0 máquinas e o autoscaling desligado: para voltar, religue o autoscaling dele e zere o 21). Ao ligar, o crontab (`@reboot`) executa o `start-service.sh`, que busca os
+As VMs pertencem ao grupo `deepface-service-template-22-instance-group-v1v2v3` (projeto `lesser`,
+zona `us-east1-c`; desde 2026-12-21, com o coordinator que enfileira o tratamento 3.0; o grupo anterior,
+`deepface-service-template-21-instance-group-v1v2v3`, ficou com 0 máquinas e o autoscaling desligado: para voltar,
+religue o autoscaling dele e zere o 22). Ao ligar, o crontab (`@reboot`) executa o `start-service.sh`, que busca os
 segredos no Secret Manager, roda `docker compose pull` e sobe o `docker-compose.yml` deste repositório.
 
 | Serviço | Porta na VM | Para quê |
@@ -48,11 +49,11 @@ Ao mudar o bloco `vm-coordinator-v2` (imagem, variáveis, `depends_on`), repita 
 O ganho dos dois coordinators depende de a VM expor **2 threads** (`threadsPerCore: 2` em
 `advancedMachineFeatures`). Isso fica no instance template, não aqui.
 
-| Item | Em produção desde 2026-12-15 |
+| Item | Em produção desde 2026-12-21 |
 |---|---|
-| Instance template | `deepface-service-template-21` (cópia do 20 trocando só a imagem: `threadsPerCore: 2`, sem IP externo) |
-| Imagem de boot | `deepface-service-boot-image-21` (VM base `deepface-service` com o compose do 3.1 e todas as imagens já baixadas; coordinator `:latest` = `rec31-20261215`) |
-| Template anterior (sem o 3.1) | `deepface-service-template-20` / `deepface-service-boot-image-20` |
+| Instance template | `deepface-service-template-22` (cópia do 21 trocando só a imagem: `threadsPerCore: 2`, sem IP externo) |
+| Imagem de boot | `deepface-service-boot-image-22` (VM base `deepface-service` com o coordinator `:latest` = `colormap30-20261221`: coleções com tratamento 3.0 vão para a fila `letspic-colormap-treatment` + realce facial) |
+| Template anterior | `deepface-service-template-21` / `deepface-service-boot-image-21` (coordinator `rec31-20261215`) |
 
 O grupo escala pela fila `face-services-v2-sub` (1 VM a cada 30 mensagens, de 1 a 100 VMs).
 
