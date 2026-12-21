@@ -1,6 +1,7 @@
 ﻿using SharedServerSideClassLibrary.Recognition;
 using Google.Cloud.PubSub.V1;
 using Google.Protobuf;
+using SharedServerSide.Microservices;
 using SharedServerSide.Storage;
 using SharedServerSide.Storage.Blobs.BlobOperations;
 using SharedServerSide.Storage.Tables.TableEntities;
@@ -14,7 +15,7 @@ using System.Reflection;
 
 // Marcador de versão: troque a cada publicação que mude o comportamento, para conferir no log da VM qual
 // imagem está rodando.
-const string CoordinatorVersion = "2026-12-01b reconhecimento-no-HD + bbox-no-tamanho-original + checagem-de-variaveis";
+const string CoordinatorVersion = "2026-12-22 enquadramento-automatico";
 Console.WriteLine("Starting — versão " + CoordinatorVersion);
 CheckRequiredEnvironmentVariables();
 
@@ -240,12 +241,39 @@ async Task<bool> RunPTEPostgres(long photoId)
     else
         await StorageOperations.RunFaceServicesV3AndSaveResultsToPostgres(bytes, ptte.EnableFaceRelevanceDetection == true, photo, reducedContainerDestination, true);
 
+    // [PEDIDO DO USUÁRIO 2026-12-21] Enquadramento automático (pedido do Lucas): depois do reconhecimento (que já
+    // preencheu photo.AutoSuggestedRotation), a mesma imagem vai ao container auto-framing da VM e a sugestão é gravada
+    // em Photos.FramingRectAISuggestion. Falha aqui não derruba o reconhecimento: a foto só fica sem sugestão.
+    await FramePhotoIfNeeded(photo, bytes);
+
     // Pipeline Postgres: a foto processada aqui só existe no Postgres, então o autotratamento 2.0
     // tem que ir pros tópicos V3 (não pros V2, que servem só o pipeline Table Storage legado) — ver
     // PublishAutoTreatmentIfNeededPostgres abaixo.
     await PublishAutoTreatmentIfNeededPostgres(ptte, pte);
 
     return true;
+}
+
+async Task FramePhotoIfNeeded(Photo photo, byte[] bytes)
+{
+    if (!AutoFramingClient.ShouldFrame(photo))
+        return;
+    var sw = Stopwatch.StartNew();
+    try
+    {
+        var r = await AutoFramingClient.FramePhoto(bytes, photo.ShortPath);
+        if (r == null)
+        {
+            Console.WriteLine($"photoId={photo.Id}: auto-framing indisponível, foto sem sugestão de enquadramento.");
+            return;
+        }
+        await PgService.SavePhotoFramingRectAI(photo.Id, r.FramingRect, r.PCrop);
+        Console.WriteLine($"photoId={photo.Id}: enquadramento {(r.Crop ? r.FramingRect : "manter inteira")} (pCrop={r.PCrop}) em {sw.ElapsedMilliseconds} ms.");
+    }
+    catch (Exception e)
+    {
+        Console.WriteLine($"photoId={photo.Id}: falha no auto-framing ({sw.ElapsedMilliseconds} ms): {e.Message}");
+    }
 }
 
 async Task PublishAutoTreatmentIfNeeded(ProfessionalTaskTableEntity ptte, PhotoTableEntity pte)

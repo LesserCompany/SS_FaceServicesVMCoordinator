@@ -60,8 +60,21 @@ services:
     ports:
       - "8089:8080"
 
+  # Enquadramento automático (pedido do Lucas, 2026-12-21; modelo ASYM_rank_dinov3s_bayes, repositório auto-framing, pasta
+  # service/). Porta EXCLUSIVA 8090 (a que o coordinator procura: SharedServerSide AutoFramingClient). Só CPU, ~0,4 GB de RAM,
+  # pesos dentro da imagem (nada é baixado ao ligar). Sem reserva na nuvem: se não responder, a foto só fica sem sugestão.
+  # TORCH_THREADS=1: cada chamada usa 1 núcleo, deixando o outro para o reconhecimento da outra foto.
+  auto-framing:
+    image: us-east1-docker.pkg.dev/lesser/lesser-repository/auto-framing:20261222
+    container_name: auto-framing
+    restart: unless-stopped
+    environment:
+      - TORCH_THREADS=1
+    ports:
+      - "8090:8090"
+
   vm-coordinator-v2:
-    image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss_face_services_vm_coordinator_v2:latest
+    image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss_face_services_vm_coordinator_v2:framing-20261222
     container_name: vm-coordinator-v2
     restart: unless-stopped
 
@@ -93,12 +106,13 @@ services:
       - facenet-v3
       - facerec-v3
       - face-unified
+      - auto-framing
 
   # Segundo coordinator (2026-12-05): copia exata do vm-coordinator-v2. Cada um puxa uma mensagem por vez,
   # entao a VM processa 2 fotos ao mesmo tempo usando os MESMOS containers de modelo (sem RAM extra).
   # Medido em 120 fotos: +40 a 55% de fotos/hora por VM. Para voltar a 1 por vez, apague este bloco.
   vm-coordinator-v2-b:
-    image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss_face_services_vm_coordinator_v2:latest
+    image: us-east1-docker.pkg.dev/lesser/lesser-repository/ss_face_services_vm_coordinator_v2:framing-20261222
     container_name: vm-coordinator-v2-b
     restart: unless-stopped
 
@@ -130,6 +144,7 @@ services:
       - facenet-v3
       - facerec-v3
       - face-unified
+      - auto-framing
 
 
 # services:
