@@ -293,6 +293,13 @@ async Task PublishAutoTreatmentIfNeededPostgres(ProfessionalTaskTableEntity ptte
         GcloudPubSub.publisher.Publish(GcloudPubSub.generalAutoTreatmentTopicNameV3, new[] { message });
         GcloudPubSub.publisher.Publish(GcloudPubSub.faceEnhancementTopicNameV3, new[] { message });
     }
+    else if (ptte.AutoTreatmentVersion == SharedServerSideClassLibrary.Storage.Queues.AutoTreatmentVersions.ColorMap)
+    {
+        // 3.0 (21/12/2026): mapa de cores (P10) na fila própria + realce facial na mesma fila do 2.0. Mesma regra do
+        // upload (PhotoProcessingMessages.AutoTreatmentTopics).
+        foreach (var topic in SharedServerSideClassLibrary.Storage.DirectUploads.PhotoProcessingMessages.AutoTreatmentTopics(ptte.AutoTreatmentVersion))
+            GcloudPubSub.publisher.Publish(topic, new[] { message });
+    }
 }
 
 
